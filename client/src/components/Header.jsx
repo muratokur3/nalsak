@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 function getInitialTheme() {
@@ -12,9 +12,12 @@ function getInitialTheme() {
 const Header = () => {
   const { user, username, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const [theme, setTheme] = useState(getInitialTheme);
   const dropdownRef = useRef(null);
+  const lastScrollY = useRef(0);
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -25,6 +28,39 @@ const Header = () => {
       metaTheme.setAttribute('content', theme === 'dark' ? '#0b1120' : '#ffffff');
     }
   }, [theme]);
+
+  useEffect(() => {
+    setHidden(false);
+    document.documentElement.setAttribute('data-chrome-hidden', 'false');
+    lastScrollY.current = 0;
+  }, [location.pathname]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-chrome-hidden', hidden ? 'true' : 'false');
+  }, [hidden]);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const currentY = Math.max(0, window.scrollY || 0);
+      const delta = currentY - lastScrollY.current;
+      const nearBottom =
+        window.innerHeight + currentY >= document.documentElement.scrollHeight - 24;
+
+      if (currentY <= 24 || nearBottom) {
+        setHidden(false);
+      } else if (delta > 12 && currentY > 72) {
+        setHidden(true);
+        setMenuOpen(false);
+      } else if (delta < -8) {
+        setHidden(false);
+      }
+
+      lastScrollY.current = currentY;
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -52,7 +88,7 @@ const Header = () => {
   };
 
   return (
-    <header className="header">
+    <header className={`header${hidden ? ' is-hidden' : ''}`}>
       <div className="header-inner">
         <Link to="/" className="brand-link">
           <span className="brand-mark">

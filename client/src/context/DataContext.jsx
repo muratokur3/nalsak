@@ -506,6 +506,68 @@ export function DataProvider({ children }) {
     [user]
   );
 
+  const updateProduct = useCallback(
+    async (product, patch) => {
+      if (!user || !db || !product) return;
+      const nextName = (patch.name ?? product.name).trim();
+      if (!nextName) return;
+
+      const nextKey = normalizeText(nextName);
+      const nextCategory = patch.category ?? product.category ?? 'diger';
+      const nextType = nextCategory === 'isler' ? 'task' : 'market';
+      const nextQuantity =
+        patch.lastQuantity !== undefined
+          ? Number(patch.lastQuantity) > 0
+            ? Number(patch.lastQuantity)
+            : 1
+          : Number(product.lastQuantity) || 1;
+
+      const targetDocId = makeProductDocId(user.uid, nextKey);
+      const isExistingPersonal = !product.isStarter && product.id;
+
+      // If user renamed an existing personal product to a different key, move it cleanly
+      if (isExistingPersonal && product.id !== targetDocId) {
+        await setDoc(
+          doc(db, 'products', targetDocId),
+          {
+            name: nextName,
+            normalizedKey: nextKey,
+            category: nextCategory,
+            type: nextType,
+            purchaseCount: product.purchaseCount || 0,
+            lastQuantity: nextQuantity,
+            lastPurchasedAt: product.lastPurchasedAt || null,
+            avgIntervalDays: product.avgIntervalDays || null,
+            score: product.score || 1,
+            userId: user.uid,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+        await deleteDoc(doc(db, 'products', product.id));
+      } else {
+        await setDoc(
+          doc(db, 'products', targetDocId),
+          {
+            name: nextName,
+            normalizedKey: nextKey,
+            category: nextCategory,
+            type: nextType,
+            purchaseCount: product.purchaseCount || 0,
+            lastQuantity: nextQuantity,
+            lastPurchasedAt: product.lastPurchasedAt || null,
+            avgIntervalDays: product.avgIntervalDays || null,
+            score: product.score || 1,
+            userId: user.uid,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+    },
+    [user]
+  );
+
   const deleteProduct = useCallback(
     async (productId) => {
       if (!user || !db) return;
@@ -551,6 +613,7 @@ export function DataProvider({ children }) {
     restoreItem,
     reorderCategoryItems,
     updateCategoryOrder,
+    updateProduct,
     deleteProduct,
     deletePurchase,
     clearCompletedItems,

@@ -11,6 +11,16 @@ function BottomNav() {
   return (
     <nav className="bottom-nav" aria-label="Alt gezinme">
       <NavLink
+        to="/products"
+        className={({ isActive }) => `bottom-nav-item${isActive ? ' is-active' : ''}`}
+      >
+        <span className="bottom-nav-icon-wrap">
+          <i className="bi bi-grid"></i>
+        </span>
+        <span>Ürünler</span>
+      </NavLink>
+
+      <NavLink
         to="/"
         end
         className={({ isActive }) => `bottom-nav-item${isActive ? ' is-active' : ''}`}
@@ -22,16 +32,6 @@ function BottomNav() {
           )}
         </span>
         <span>Liste</span>
-      </NavLink>
-
-      <NavLink
-        to="/products"
-        className={({ isActive }) => `bottom-nav-item${isActive ? ' is-active' : ''}`}
-      >
-        <span className="bottom-nav-icon-wrap">
-          <i className="bi bi-stars"></i>
-        </span>
-        <span>Sık Alınanlar</span>
       </NavLink>
 
       <NavLink

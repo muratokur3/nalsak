@@ -12,13 +12,24 @@ import {
   isProductDueSoon,
 } from '../utils/analytics';
 import QuantityScrubber from '../components/QuantityScrubber';
+import ProductDetailSheet from '../components/ProductDetailSheet';
 import UndoToast from '../components/UndoToast';
 
 function Products() {
-  const { scoredProducts, activeKeysSet, addItem, deleteProduct, loading } = useData();
+  const {
+    scoredProducts,
+    activeKeysSet,
+    addItem,
+    updateProduct,
+    deleteProduct,
+    loading,
+  } = useData();
+
+  const [viewTab, setViewTab] = useState('frequent'); // frequent | all
   const [search, setSearch] = useState('');
   const [selectedCat, setSelectedCat] = useState('all');
   const [qtyDrafts, setQtyDrafts] = useState({});
+  const [editingProduct, setEditingProduct] = useState(null);
   const [toast, setToast] = useState(null);
   const timerRef = useRef(null);
 
@@ -28,30 +39,26 @@ function Products() {
     timerRef.current = setTimeout(() => setToast(null), 2400);
   };
 
-  const isStarterMode = !loading && scoredProducts.length === 0;
-
   const displayedList = useMemo(() => {
     const q = normalizeText(search);
     const compactQ = q.replace(/\s+/g, '');
 
-    const combined = [];
+    const source = [];
     const seen = new Set();
 
     for (const prod of scoredProducts) {
       const key = prod.normalizedKey || normalizeText(prod.name);
       if (!key || seen.has(key)) continue;
       seen.add(key);
-      combined.push(prod);
+      source.push(prod);
     }
 
-    // Include built-in catalog items when starting out, searching, or browsing a category
-    const includeCatalog = isStarterMode || Boolean(q) || selectedCat !== 'all';
-    if (includeCatalog) {
+    if (viewTab === 'all') {
       for (const item of BUILTIN_CATALOG) {
         const key = normalizeText(item.name);
         if (seen.has(key)) continue;
         seen.add(key);
-        combined.push({
+        source.push({
           id: `catalog_${key}`,
           name: item.name,
           normalizedKey: key,
@@ -63,7 +70,7 @@ function Products() {
       }
     }
 
-    return combined.filter((prod) => {
+    return source.filter((prod) => {
       if (selectedCat !== 'all' && (prod.category || 'diger') !== selectedCat) {
         return false;
       }
@@ -74,7 +81,7 @@ function Products() {
       if (compactQ.length >= 4 && editDistance(compactQ, pCompact) <= 2) return true;
       return false;
     });
-  }, [scoredProducts, search, selectedCat, isStarterMode]);
+  }, [scoredProducts, viewTab, search, selectedCat]);
 
   const handleQuickAdd = async (prod) => {
     const qty = qtyDrafts[prod.id] ?? prod.lastQuantity ?? 1;
@@ -94,15 +101,48 @@ function Products() {
     }
   };
 
+  const handleDeleteProduct = async (prod) => {
+    if (!prod || prod.isStarter) return;
+    try {
+      await deleteProduct(prod.id);
+      showToast(`"${prod.name}" kaldırıldı`);
+    } catch (err) {
+      console.error('Delete product failed:', err);
+      showToast('Kaldırılamadı');
+    }
+  };
+
   return (
     <div className="page-container">
-      <div className="page-head">
-        <h1 className="page-title">Sık Alınanlar</h1>
-        <p className="page-subtitle">
-          {isStarterMode
-            ? 'Alışveriş yaptıkça kişisel sıklık listen burada otomatik oluşur.'
-            : 'Alım sıklığı ve tarihine göre puanlanmış ürünlerin.'}
-        </p>
+      {/* Top 2-Tab Switch: Sık Kullanılanlar (default) | Tüm Ürünler */}
+      <div className="filter-bar">
+        <div
+          className="segmented-control segmented-control-2"
+          role="tablist"
+          aria-label="Ürün görünümü"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewTab === 'frequent'}
+            className={`segment-btn${viewTab === 'frequent' ? ' is-active' : ''}`}
+            onClick={() => setViewTab('frequent')}
+          >
+            Sık Kullanılanlar
+            {scoredProducts.length > 0 && (
+              <span className="seg-count">{scoredProducts.length}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewTab === 'all'}
+            className={`segment-btn${viewTab === 'all' ? ' is-active' : ''}`}
+            onClick={() => setViewTab('all')}
+          >
+            Tüm Ürünler
+          </button>
+        </div>
       </div>
 
       <div className="search-box-wrap">
@@ -110,7 +150,11 @@ function Products() {
         <input
           type="search"
           className="search-box-input"
-          placeholder="Ürün ara..."
+          placeholder={
+            viewTab === 'frequent'
+              ? 'Sık kullandıklarında ara...'
+              : 'Tüm ürün havuzunda ara...'
+          }
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -141,7 +185,27 @@ function Products() {
         <div className="empty-state">Yükleniyor...</div>
       ) : displayedList.length === 0 ? (
         <div className="empty-state">
-          <p className="mb-0 text-muted">Aramaya uygun ürün bulunamadı.</p>
+          <div className="empty-icon">
+            <i className="bi bi-grid"></i>
+          </div>
+          {viewTab === 'frequent' && scoredProducts.length === 0 ? (
+            <>
+              <p className="fw-medium mb-1">Henüz kişisel sık alınan listen oluşmadı</p>
+              <p className="text-muted small mb-3">
+                Ürün ekleyip aldıkça burası otomatik dolacak. İstersen tüm havuzdan
+                hemen seçebilirsin.
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm px-3 rounded-pill"
+                onClick={() => setViewTab('all')}
+              >
+                Tüm Ürünlere Bak
+              </button>
+            </>
+          ) : (
+            <p className="mb-0 text-muted">Aramaya uygun ürün bulunamadı.</p>
+          )}
         </div>
       ) : (
         <div className="item-card-list">
@@ -158,7 +222,11 @@ function Products() {
 
             return (
               <div key={prod.id} className="catalog-row">
-                <div className="catalog-row-main">
+                <button
+                  type="button"
+                  className="catalog-row-btn"
+                  onClick={() => setEditingProduct(prod)}
+                >
                   <div className="d-flex align-items-center gap-2 flex-wrap">
                     <span
                       className="cat-dot-sm"
@@ -172,9 +240,9 @@ function Products() {
                     <span>{cat.label}</span>
                     {prod.purchaseCount > 0 && <span>· {prod.purchaseCount} kez</span>}
                     {intervalText && <span>· {intervalText}</span>}
-                    {lastText && <span>· Son: {lastText}</span>}
+                    {lastText && <span>· {lastText}</span>}
                   </div>
-                </div>
+                </button>
 
                 <div className="catalog-row-actions">
                   <QuantityScrubber
@@ -194,24 +262,19 @@ function Products() {
                   >
                     <i className={`bi ${inList ? 'bi-check-lg' : 'bi-plus-lg'}`}></i>
                   </button>
-
-                  {!prod.isStarter && (
-                    <button
-                      type="button"
-                      className="icon-remove-btn"
-                      onClick={() => deleteProduct(prod.id)}
-                      aria-label={`${prod.name} katalogdan kaldır`}
-                      title="Katalogdan kaldır"
-                    >
-                      <i className="bi bi-x-lg"></i>
-                    </button>
-                  )}
                 </div>
               </div>
             );
           })}
         </div>
       )}
+
+      <ProductDetailSheet
+        product={editingProduct}
+        onClose={() => setEditingProduct(null)}
+        onSave={updateProduct}
+        onDelete={handleDeleteProduct}
+      />
 
       <UndoToast toast={toast} onDismiss={() => setToast(null)} />
     </div>
