@@ -1,64 +1,121 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import Cookies from 'js-cookie';
-import axios  from '../axiosConfig';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+
+function getInitialTheme() {
+  if (typeof window === 'undefined') return 'light';
+  const saved = window.localStorage.getItem('nalsak-theme');
+  if (saved === 'dark' || saved === 'light') return saved;
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
 
 const Header = () => {
-  const [username, setUsername] = useState("");
+  const { user, username, logout } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [theme, setTheme] = useState(getInitialTheme);
+  const dropdownRef = useRef(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
-    const handleUsernameChange = () => {
-      const username = Cookies.get('username');
-      if (username) {
-        setUsername(username);
+    document.documentElement.setAttribute('data-theme', theme);
+    window.localStorage.setItem('nalsak-theme', theme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#0f172a' : '#ffffff');
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setMenuOpen(false);
       }
     };
 
-    // İlk yüklemede username'i kontrol et
-    handleUsernameChange();
-
-    // Çerez değişikliklerini dinlemek için bir interval kullan
-    const intervalId = setInterval(handleUsernameChange, 1000);
-
-    // Temizleme işlemi
-    return () => clearInterval(intervalId);
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
   const handleLogout = async () => {
     try {
-      await axios.post('auth/logout');
-      Cookies.remove('token');
-      Cookies.remove('username');
-      window.location.href = '/';
+      setMenuOpen(false);
+      await logout();
+      navigate('/login', { replace: true });
     } catch (err) {
       console.error('Error logging out:', err);
     }
   };
 
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
   return (
-    <header className="header d-flex justify-content-between align-items-center p-3 bg-light">
-      <Link to="/" className="navbar-brand fs-2 fw-bold text-primary">Nalsak</Link>
-      {username && (
-        <div className="profile dropdown">
+    <header className="header">
+      <div className="header-inner">
+        <Link to="/" className="brand-link">
+          <span className="brand-mark">
+            <i className="bi bi-basket2-fill"></i>
+          </span>
+          <span>Nalsak</span>
+        </Link>
+
+        <div className="d-flex align-items-center gap-2">
           <button
-            className="btn btn-custom dropdown-toggle"
             type="button"
-            id="profileDropdown"
-            data-bs-toggle="dropdown"
-            aria-expanded="false"
+            className="icon-circle-btn"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Açık tema' : 'Koyu tema'}
+            title={theme === 'dark' ? 'Açık tema' : 'Koyu tema'}
           >
-            {username}
+            <i className={`bi ${theme === 'dark' ? 'bi-sun' : 'bi-moon-stars'}`}></i>
           </button>
-          <ul className="dropdown-menu" aria-labelledby="profileDropdown">
-            <li>
-              <Link to="/change-password" className="dropdown-item">Şifre Değiştir</Link>
-            </li>
-            <li>
-              <button className="dropdown-item" onClick={handleLogout}>Çıkış Yap</button>
-            </li>
-          </ul>
+
+          {user && (
+            <div className="profile dropdown position-relative" ref={dropdownRef}>
+              <button
+                className="profile-pill-btn"
+                type="button"
+                id="profileDropdown"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((prev) => !prev)}
+              >
+                <span className="profile-avatar">
+                  {username.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="profile-name">{username}</span>
+                <i className="bi bi-chevron-down small"></i>
+              </button>
+              <ul
+                className={`dropdown-menu dropdown-menu-end nalsak-dropdown${
+                  menuOpen ? ' show' : ''
+                }`}
+                aria-labelledby="profileDropdown"
+              >
+                <li>
+                  <Link
+                    to="/change-password"
+                    className="dropdown-item"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    <i className="bi bi-key me-2"></i>
+                    Şifre Değiştir
+                  </Link>
+                </li>
+                <li>
+                  <button
+                    className="dropdown-item text-danger"
+                    onClick={handleLogout}
+                  >
+                    <i className="bi bi-box-arrow-right me-2"></i>
+                    Çıkış Yap
+                  </button>
+                </li>
+              </ul>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </header>
   );
 };

@@ -1,7 +1,7 @@
 const Footer = () => {
   return (
-    <footer className="text-center mt-5">
-          <p>&copy; 2025 NALSAK</p>
+    <footer className="footer text-center py-3">
+      <p className="mb-0">&copy; {new Date().getFullYear()} NALSAK</p>
     </footer>
   );
 };
