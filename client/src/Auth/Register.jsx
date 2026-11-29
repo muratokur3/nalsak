@@ -40,11 +40,9 @@ function Register() {
     e.preventDefault();
     setError('');
 
-    const cleanUsername = normalizeUsername(username);
-    if (!isValidUsername(cleanUsername)) {
-      setError(
-        'Kullanıcı adı 3-30 karakter olmalı; sadece İngilizce harf, rakam, nokta, tire veya alt çizgi içerebilir.'
-      );
+    const cleanInput = normalizeUsername(username);
+    if (!isValidUsername(cleanInput)) {
+      setError('Geçerli bir kullanıcı adı (en az 2 karakter) veya e-posta adresi girin.');
       return;
     }
 
@@ -58,10 +56,13 @@ function Register() {
     try {
       const credential = await createUserWithEmailAndPassword(
         auth,
-        usernameToEmail(cleanUsername),
+        usernameToEmail(cleanInput),
         password
       );
-      await updateProfile(credential.user, { displayName: cleanUsername });
+      const displayName = cleanInput.includes('@')
+        ? cleanInput.split('@')[0]
+        : cleanInput;
+      await updateProfile(credential.user, { displayName });
       navigate('/', { replace: true });
     } catch (err) {
       setError(getRegisterErrorMessage(err.code));
@@ -80,7 +81,7 @@ function Register() {
               type="text"
               className="form-control"
               id="username"
-              placeholder="Kullanıcı Adı"
+              placeholder="Kullanıcı Adı veya E-posta"
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}

@@ -57,7 +57,7 @@ function Login() {
               type="text"
               className="form-control"
               id="username"
-              placeholder="Kullanıcı Adı"
+              placeholder="Kullanıcı Adı veya E-posta"
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}

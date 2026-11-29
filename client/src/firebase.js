@@ -43,18 +43,24 @@ if (isFirebaseConfigured) {
 
 export { auth, db };
 
-const USERNAME_REGEX = /^[a-z0-9._-]{3,30}$/;
+const USERNAME_REGEX = /^[a-z0-9._-]{2,30}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function normalizeUsername(username) {
-  return username.trim().toLowerCase();
+export function normalizeUsername(value) {
+  return value.trim().toLowerCase();
 }
 
-export function isValidUsername(username) {
-  return USERNAME_REGEX.test(normalizeUsername(username));
+export function isValidUsername(value) {
+  const clean = normalizeUsername(value);
+  if (clean.includes('@')) {
+    return EMAIL_REGEX.test(clean);
+  }
+  return USERNAME_REGEX.test(clean);
 }
 
-export function usernameToEmail(username) {
-  return `${normalizeUsername(username)}@nalsak.app`;
+export function usernameToEmail(value) {
+  const clean = normalizeUsername(value);
+  return clean.includes('@') ? clean : `${clean}@nalsak.app`;
 }
 
 export function emailToUsername(email) {
