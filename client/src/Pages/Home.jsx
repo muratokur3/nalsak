@@ -1,12 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../context/DataContext';
-import {
-  ALL_CATEGORIES,
-  getCategoryById,
-  normalizeText,
-  STARTER_SUGGESTIONS,
-} from '../utils/categories';
-import { formatQuantity, formatShortTime, getTimeBucketLabel } from '../utils/analytics';
+import { getCategoryById } from '../utils/categories';
+import { buildSuggestions } from '../utils/catalog';
+import { formatQuantity, formatShortTime } from '../utils/analytics';
 import QuantityScrubber from '../components/QuantityScrubber';
 import ShoppingItemRow from '../components/ShoppingItemRow';
 import ItemDetailSheet from '../components/ItemDetailSheet';
@@ -95,50 +91,11 @@ function Home() {
     });
   }, [completedItems, filterMode]);
 
-  // Autocomplete suggestions from user's frequency-scored products + starter staples
-  const suggestions = useMemo(() => {
-    const q = normalizeText(inputValue);
-    if (!q) return [];
-
-    const results = [];
-    const seen = new Set();
-
-    for (const prod of scoredProducts) {
-      const key = prod.normalizedKey || normalizeText(prod.name);
-      if (!key || seen.has(key)) continue;
-      if (key.includes(q)) {
-        seen.add(key);
-        results.push({
-          name: prod.name,
-          category: prod.category,
-          count: prod.purchaseCount || 0,
-          inList: activeKeysSet.has(key),
-          lastQuantity: prod.lastQuantity || 1,
-        });
-      }
-      if (results.length >= 6) break;
-    }
-
-    if (results.length < 5) {
-      for (const starter of STARTER_SUGGESTIONS) {
-        const key = normalizeText(starter.name);
-        if (seen.has(key)) continue;
-        if (key.includes(q)) {
-          seen.add(key);
-          results.push({
-            name: starter.name,
-            category: starter.category,
-            count: 0,
-            inList: activeKeysSet.has(key),
-            lastQuantity: 1,
-          });
-        }
-        if (results.length >= 6) break;
-      }
-    }
-
-    return results;
-  }, [inputValue, scoredProducts, activeKeysSet]);
+  // Smart autocomplete & category browse ("manav", "mandıra", "hijyen", etc.)
+  const suggestionResult = useMemo(
+    () => buildSuggestions(inputValue, scoredProducts, activeKeysSet),
+    [inputValue, scoredProducts, activeKeysSet]
+  );
 
   const handleAdd = async (textOverride = null, extraOptions = {}) => {
     const raw = textOverride !== null ? textOverride : inputValue;
@@ -149,7 +106,9 @@ function Home() {
     const forcedCategory =
       extraOptions.category || (filterMode === 'task' ? 'isler' : undefined);
 
-    setInputValue('');
+    if (!extraOptions.keepInput) {
+      setInputValue('');
+    }
     setInputQuantity(1);
 
     try {
@@ -158,7 +117,11 @@ function Home() {
         category: forcedCategory,
       });
       if (res?.merged) {
-        showToast(`"${trimmed}" miktarı güncellendi`);
+        showToast(`"${res.finalName}" miktarı güncellendi`);
+      } else if (res?.corrected && textOverride === null) {
+        showToast(`"${res.finalName}" olarak eklendi`);
+      } else if (extraOptions.keepInput && res?.finalName) {
+        showToast(`"${res.finalName}" eklendi`);
       }
     } catch (err) {
       console.error('Add item failed:', err);
@@ -396,7 +359,6 @@ function Home() {
               {completedOpen && (
                 <div className="item-card-list completed-card-list">
                   {filteredCompleted.map((item) => {
-                    const bucket = getTimeBucketLabel(item.completedAt || item.updatedAt);
                     const timeText = formatShortTime(item.completedAt || item.updatedAt);
                     const qty = Number(item.quantity) || 1;
                     return (
@@ -412,17 +374,18 @@ function Home() {
                         <div className="completed-row-info">
                           <span className="completed-row-title">{item.text}</span>
                           <span className="completed-row-meta">
-                            {bucket === 'Bugün' ? `Bugün ${timeText}` : bucket}
+                            {timeText}
                             {qty !== 1 && ` · ${formatQuantity(qty)}`}
                           </span>
                         </div>
                         <button
                           type="button"
-                          className="icon-subtle-btn text-danger"
+                          className="icon-remove-btn"
                           onClick={() => handleDelete(item)}
-                          aria-label={`${item.text} sil`}
+                          aria-label={`${item.text} kaldır`}
+                          title="Kaldır"
                         >
-                          <i className="bi bi-trash3"></i>
+                          <i className="bi bi-x-lg"></i>
                         </button>
                       </div>
                     );
@@ -436,34 +399,53 @@ function Home() {
 
       {/* Fixed Thumb-Zone Quick Add Bar */}
       <div className="quick-add-dock">
-        {inputFocused && suggestions.length > 0 && (
-          <div className="autocomplete-tray" role="listbox" aria-label="Öneriler">
-            {suggestions.map((sug) => {
-              const cat = getCategoryById(sug.category);
-              return (
-                <button
-                  key={sug.name}
-                  type="button"
-                  className="autocomplete-chip"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() =>
-                    handleAdd(sug.name, {
-                      category: filterMode === 'task' ? 'isler' : sug.category,
-                      quantity: inputQuantity !== 1 ? inputQuantity : sug.lastQuantity || 1,
-                    })
-                  }
+        {(inputFocused || suggestionResult.mode === 'category') &&
+          suggestionResult.items.length > 0 && (
+            <div className="autocomplete-tray" role="listbox" aria-label="Öneriler">
+              {suggestionResult.mode === 'category' && suggestionResult.categoryId && (
+                <span
+                  className="autocomplete-cat-badge"
+                  style={{
+                    backgroundColor: getCategoryById(suggestionResult.categoryId).bg,
+                    color: getCategoryById(suggestionResult.categoryId).color,
+                  }}
                 >
-                  <span
-                    className="cat-dot-sm"
-                    style={{ backgroundColor: cat.color }}
-                  />
-                  <span>{sug.name}</span>
-                  {sug.count > 0 && <span className="chip-meta">{sug.count}×</span>}
-                </button>
-              );
-            })}
-          </div>
-        )}
+                  {getCategoryById(suggestionResult.categoryId).label}
+                </span>
+              )}
+              {suggestionResult.items.map((sug) => {
+                const cat = getCategoryById(sug.category);
+                const isCategoryBrowse = suggestionResult.mode === 'category';
+                return (
+                  <button
+                    key={sug.name}
+                    type="button"
+                    className={`autocomplete-chip${sug.inList ? ' is-in-list' : ''}`}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() =>
+                      handleAdd(sug.name, {
+                        category: filterMode === 'task' ? 'isler' : sug.category,
+                        quantity:
+                          inputQuantity !== 1 ? inputQuantity : sug.lastQuantity || 1,
+                        keepInput: isCategoryBrowse,
+                      })
+                    }
+                  >
+                    <span
+                      className="cat-dot-sm"
+                      style={{ backgroundColor: cat.color }}
+                    />
+                    <span>{sug.name}</span>
+                    {sug.inList ? (
+                      <i className="bi bi-check-lg chip-check"></i>
+                    ) : (
+                      sug.count > 0 && <span className="chip-meta">{sug.count}×</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
         <form
           className="quick-add-bar"
@@ -477,7 +459,9 @@ function Home() {
             type="text"
             className="quick-add-input"
             placeholder={
-              filterMode === 'task' ? 'Yapılacak iş ekle...' : 'Ürün veya iş ekle...'
+              filterMode === 'task'
+                ? 'Yapılacak iş ekle...'
+                : 'Ürün ekle veya "manav" yaz...'
             }
             maxLength={200}
             value={inputValue}
@@ -485,6 +469,20 @@ function Home() {
             onFocus={() => setInputFocused(true)}
             onBlur={() => setTimeout(() => setInputFocused(false), 180)}
           />
+
+          {inputValue && (
+            <button
+              type="button"
+              className="quick-add-clear"
+              onClick={() => {
+                setInputValue('');
+                inputRef.current?.focus();
+              }}
+              aria-label="Yazıyı temizle"
+            >
+              <i className="bi bi-x"></i>
+            </button>
+          )}
 
           <QuantityScrubber
             value={inputQuantity}
@@ -521,8 +519,5 @@ function Home() {
     </div>
   );
 }
-
-// Keep ALL_CATEGORIES imported cleanly if needed later
-void ALL_CATEGORIES;
 
 export default Home;

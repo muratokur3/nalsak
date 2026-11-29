@@ -153,20 +153,22 @@ export function formatShortTime(value, nowDate = new Date()) {
   const itemDayStart = startOfDay(date);
   const dayDiff = Math.round((todayStart.getTime() - itemDayStart.getTime()) / MS_PER_DAY);
 
-  const timeStr = date.toLocaleTimeString('tr-TR', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-
-  if (dayDiff <= 0) return timeStr;
-  if (dayDiff === 1) return `Dün ${timeStr}`;
-  if (dayDiff < 7) return `${dayDiff} gün önce`;
-
-  return date.toLocaleDateString('tr-TR', {
+  const sameYear = date.getFullYear() === nowDate.getFullYear();
+  const dateStr = date.toLocaleDateString('tr-TR', {
     day: 'numeric',
-    month: 'short',
-    ...(date.getFullYear() !== nowDate.getFullYear() ? { year: 'numeric' } : {}),
+    month: 'long',
+    ...(!sameYear ? { year: 'numeric' } : {}),
   });
+
+  if (dayDiff <= 30) {
+    const timeStr = date.toLocaleTimeString('tr-TR', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    return `${dateStr} ${timeStr}`;
+  }
+
+  return dateStr;
 }
 
 export function formatIntervalHint(avgDays) {

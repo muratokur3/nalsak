@@ -4,8 +4,8 @@ import {
   ALL_CATEGORIES,
   getCategoryById,
   normalizeText,
-  STARTER_SUGGESTIONS,
 } from '../utils/categories';
+import { BUILTIN_CATALOG, editDistance } from '../utils/catalog';
 import {
   formatIntervalHint,
   formatShortTime,
@@ -32,26 +32,47 @@ function Products() {
 
   const displayedList = useMemo(() => {
     const q = normalizeText(search);
-    const source = isStarterMode
-      ? STARTER_SUGGESTIONS.map((s) => ({
-          id: `starter_${normalizeText(s.name)}`,
-          name: s.name,
-          normalizedKey: normalizeText(s.name),
-          category: s.category,
+    const compactQ = q.replace(/\s+/g, '');
+
+    const combined = [];
+    const seen = new Set();
+
+    for (const prod of scoredProducts) {
+      const key = prod.normalizedKey || normalizeText(prod.name);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      combined.push(prod);
+    }
+
+    // Include built-in catalog items when starting out, searching, or browsing a category
+    const includeCatalog = isStarterMode || Boolean(q) || selectedCat !== 'all';
+    if (includeCatalog) {
+      for (const item of BUILTIN_CATALOG) {
+        const key = normalizeText(item.name);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        combined.push({
+          id: `catalog_${key}`,
+          name: item.name,
+          normalizedKey: key,
+          category: item.category,
           purchaseCount: 0,
           lastQuantity: 1,
           isStarter: true,
-        }))
-      : scoredProducts;
+        });
+      }
+    }
 
-    return source.filter((prod) => {
+    return combined.filter((prod) => {
       if (selectedCat !== 'all' && (prod.category || 'diger') !== selectedCat) {
         return false;
       }
-      if (q && !normalizeText(prod.name).includes(q)) {
-        return false;
-      }
-      return true;
+      if (!q) return true;
+      const pKey = prod.normalizedKey || normalizeText(prod.name);
+      const pCompact = pKey.replace(/\s+/g, '');
+      if (pKey.includes(q) || pCompact.includes(compactQ)) return true;
+      if (compactQ.length >= 4 && editDistance(compactQ, pCompact) <= 2) return true;
+      return false;
     });
   }, [scoredProducts, search, selectedCat, isStarterMode]);
 
@@ -177,10 +198,10 @@ function Products() {
                   {!prod.isStarter && (
                     <button
                       type="button"
-                      className="icon-subtle-btn"
+                      className="icon-remove-btn"
                       onClick={() => deleteProduct(prod.id)}
                       aria-label={`${prod.name} katalogdan kaldır`}
-                      title="Katalogdan sil"
+                      title="Katalogdan kaldır"
                     >
                       <i className="bi bi-x-lg"></i>
                     </button>

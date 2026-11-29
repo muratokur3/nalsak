@@ -150,12 +150,12 @@ function History() {
                         </button>
                         <button
                           type="button"
-                          className="icon-subtle-btn"
+                          className="icon-remove-btn"
                           onClick={() => deletePurchase(entry.id)}
-                          aria-label={`${entry.text} kaydını sil`}
-                          title="Kaydı sil"
+                          aria-label={`${entry.text} kaydını kaldır`}
+                          title="Kaydı kaldır"
                         >
-                          <i className="bi bi-trash3"></i>
+                          <i className="bi bi-x-lg"></i>
                         </button>
                       </div>
                     </div>

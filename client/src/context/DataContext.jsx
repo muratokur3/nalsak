@@ -20,6 +20,7 @@ import {
   makeProductDocId,
   normalizeText,
 } from '../utils/categories';
+import { resolveCanonicalInput } from '../utils/catalog';
 import {
   computeNextAvgInterval,
   computeProductScore,
@@ -189,7 +190,17 @@ export function DataProvider({ children }) {
       const trimmed = String(rawText || '').trim();
       if (!trimmed) return null;
 
-      const normalizedKey = normalizeText(trimmed);
+      const resolved = options.skipCanonical
+        ? {
+            name: trimmed,
+            normalizedKey: normalizeText(trimmed),
+            category: null,
+            corrected: false,
+          }
+        : resolveCanonicalInput(trimmed, products);
+
+      const finalName = resolved.name || trimmed;
+      const normalizedKey = resolved.normalizedKey || normalizeText(finalName);
       const quantity = Number(options.quantity) > 0 ? Number(options.quantity) : 1;
       const existingProduct = productsByKey.get(normalizedKey);
 
@@ -205,11 +216,16 @@ export function DataProvider({ children }) {
           quantity: nextQty,
           updatedAt: serverTimestamp(),
         });
-        return { merged: true, id: existingActive.id };
+        return {
+          merged: true,
+          corrected: resolved.corrected,
+          finalName: existingActive.text,
+          id: existingActive.id,
+        };
       }
 
-      const detected = detectCategoryAndType(trimmed, existingProduct);
-      const category = options.category || detected.category;
+      const detected = detectCategoryAndType(finalName, existingProduct);
+      const category = options.category || existingProduct?.category || resolved.category || detected.category;
       const type = category === 'isler' ? 'task' : options.type || detected.type;
 
       const sameCategoryOrders = activeItems
@@ -226,7 +242,7 @@ export function DataProvider({ children }) {
       let itemId;
       if (existingCompleted) {
         await updateDoc(doc(db, 'items', existingCompleted.id), {
-          text: trimmed,
+          text: finalName,
           productKey: normalizedKey,
           quantity,
           category,
@@ -239,7 +255,7 @@ export function DataProvider({ children }) {
         itemId = existingCompleted.id;
       } else {
         const created = await addDoc(collection(db, 'items'), {
-          text: trimmed,
+          text: finalName,
           productKey: normalizedKey,
           quantity,
           category,
@@ -260,7 +276,7 @@ export function DataProvider({ children }) {
         await setDoc(
           doc(db, 'products', prodDocId),
           {
-            name: trimmed,
+            name: finalName,
             normalizedKey,
             category,
             type,
@@ -276,9 +292,14 @@ export function DataProvider({ children }) {
         );
       }
 
-      return { merged: false, id: itemId };
+      return {
+        merged: false,
+        corrected: resolved.corrected,
+        finalName,
+        id: itemId,
+      };
     },
-    [user, activeItems, completedItems, productsByKey]
+    [user, activeItems, completedItems, products, productsByKey]
   );
 
   const completeItem = useCallback(

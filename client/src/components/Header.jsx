@@ -18,10 +18,11 @@ const Header = () => {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-bs-theme', theme);
     window.localStorage.setItem('nalsak-theme', theme);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', theme === 'dark' ? '#0f172a' : '#ffffff');
+      metaTheme.setAttribute('content', theme === 'dark' ? '#0b1120' : '#ffffff');
     }
   }, [theme]);
 

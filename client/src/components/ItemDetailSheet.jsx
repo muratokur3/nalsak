@@ -125,14 +125,14 @@ function ItemDetailSheet({ item, onClose, onSave, onDelete }) {
           <div className="sheet-footer-actions">
             <button
               type="button"
-              className="btn btn-outline-danger"
+              className="btn btn-soft-danger"
               onClick={() => {
                 onDelete(item);
                 onClose();
               }}
             >
-              <i className="bi bi-trash3 me-1"></i>
-              Sil
+              <i className="bi bi-x-circle me-1"></i>
+              Kaldır
             </button>
             <button
               type="submit"

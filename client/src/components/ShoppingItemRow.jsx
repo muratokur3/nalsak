@@ -77,8 +77,8 @@ function ShoppingItemRow({
       data-item-id={item.id}
     >
       <div className="item-swipe-bg" aria-hidden="true">
-        <i className="bi bi-trash3"></i>
-        <span>Sil</span>
+        <i className="bi bi-x-circle"></i>
+        <span>Kaldır</span>
       </div>
 
       <div
